@@ -9,16 +9,16 @@ This roadmap deliberately prioritizes a correct compiler foundation over flashy 
 - C11 code generation and native executable builds
 - Basic examples, error handling, and front-end tests
 
-## 0.2 — compiler correctness and IR foundation (in progress)
+## 0.2 — compiler correctness and IR foundation (complete)
 
 - [x] Add typed values, functions, basic blocks, branches, calls, and explicit local memory operations in VOLT IR
 - [x] Verify block terminators, branch targets, and function references before displaying IR
 - [x] Add `volt ir <source>` for inspection without changing native build behavior
 - [x] Add unit coverage for lowering and malformed control flow
 - [x] Add compile-and-run integration coverage and document evaluation order precisely
-- [ ] Improve source spans and diagnostics
-- [ ] Specify overflow, integer division, and process exit behavior precisely
-- [ ] Decide module/import support after the single-file semantics and CLI stabilize
+- [x] Improve source spans and diagnostics
+- [x] Specify overflow, integer division, and process exit behavior precisely
+- [x] Defer module/import support while stabilizing the single-file semantics and CLI
 
 The IR is currently an inspectable, verified lowering stage. The C11 backend remains the only native code generator. Optimizations and direct machine-code generation must wait until the IR semantics and verifier have stronger coverage.
 

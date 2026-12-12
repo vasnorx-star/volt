@@ -1,4 +1,4 @@
-# VOLT language specification — 0.1 draft
+# VOLT language specification — 0.2 draft
 
 ## 1. Purpose
 
@@ -45,7 +45,9 @@ Operands and function arguments evaluate from left to right. `&&` and `||` short
 
 ## 8. Integer behavior
 
-The prototype uses signed 64-bit values. Addition, subtraction, and multiplication use signed wrapping behavior in supported GCC/Clang builds. Division truncates toward zero. Division or remainder by zero, and `INT64_MIN / -1` or `INT64_MIN % -1`, terminate with a runtime error. Exact cross-platform overflow semantics will be finalized before a stable language release.
+The prototype uses signed 64-bit values. Addition, subtraction, multiplication, and unary negation use two's-complement wrapping modulo 2^64. Division truncates toward zero. Division or remainder by zero, and `INT64_MIN / -1` or `INT64_MIN % -1`, terminate with a runtime error and exit status 1. These rules are part of the 0.2 prototype contract and must not depend on optimizer settings.
+
+The `main` return value becomes the process exit status after reduction modulo 256. For example, `return 0;` exits successfully and `return -1;` produces status 255 on platforms using the conventional 8-bit process status.
 
 ## 9. Memory and safety direction
 
@@ -58,3 +60,7 @@ Optimization annotations must be treated as requests or verifiable constraints, 
 ## 11. Compatibility policy
 
 The 0.x language is experimental and may change. A 1.0 specification will freeze syntax, integer behavior, ABI rules, and the core memory model.
+
+## 12. Modules and imports
+
+VOLT 0.2 is intentionally single-file: a source file is one module, and functions can call only functions declared in that file. Module and import syntax are deferred until the CLI, diagnostics, and single-file semantics are stable; no import syntax is reserved or implied yet.

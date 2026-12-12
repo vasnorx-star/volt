@@ -77,6 +77,7 @@ class Expr:
     right: Expr | None = None
     args: list[Expr] | None = None
     line: int = 1
+    column: int = 1
 
 
 @dataclass
@@ -88,6 +89,7 @@ class Stmt:
     body: list[Stmt] | None = None
     else_body: list[Stmt] | None = None
     line: int = 1
+    column: int = 1
 
 
 @dataclass
@@ -96,6 +98,7 @@ class Function:
     params: list[tuple[str, str]]
     body: list[Stmt]
     line: int
+    column: int
 
 
 class Parser:
@@ -163,7 +166,7 @@ class Parser:
         self.expect("->")
         self.expect("i64")
         body = self.parse_block()
-        return Function(name, params, body, start.line)
+        return Function(name, params, body, start.line, start.column)
 
     def parse_block(self) -> list[Stmt]:
         self.expect("{")
@@ -186,38 +189,38 @@ class Parser:
             self.expect("=")
             expr = self.parse_expression()
             self.expect(";")
-            return Stmt("let", name=name, mutable=mutable, expr=expr, line=token.line)
+            return Stmt("let", name=name, mutable=mutable, expr=expr, line=token.line, column=token.column)
         if self.accept("print"):
             self.expect("(")
             expr = self.parse_expression()
             self.expect(")")
             self.expect(";")
-            return Stmt("print", expr=expr, line=token.line)
+            return Stmt("print", expr=expr, line=token.line, column=token.column)
         if self.accept("return"):
             expr = self.parse_expression()
             self.expect(";")
-            return Stmt("return", expr=expr, line=token.line)
+            return Stmt("return", expr=expr, line=token.line, column=token.column)
         if self.accept("if"):
             condition = self.parse_expression()
             body = self.parse_block()
             else_body = self.parse_block() if self.accept("else") else None
-            return Stmt("if", expr=condition, body=body, else_body=else_body, line=token.line)
+            return Stmt("if", expr=condition, body=body, else_body=else_body, line=token.line, column=token.column)
         if self.accept("while"):
             condition = self.parse_expression()
             body = self.parse_block()
-            return Stmt("while", expr=condition, body=body, line=token.line)
+            return Stmt("while", expr=condition, body=body, line=token.line, column=token.column)
         if self.current.kind == "IDENT" and self.tokens[self.index + 1].value == "=":
             name = self.advance().value
             self.expect("=")
             expr = self.parse_expression()
             self.expect(";")
-            return Stmt("assign", name=name, expr=expr, line=token.line)
+            return Stmt("assign", name=name, expr=expr, line=token.line, column=token.column)
         raise VoltError(f"{token.line}:{token.column}: expected let, assignment, print, return, if, or while")
 
     def parse_expression(self, min_precedence: int = 1) -> Expr:
         token = self.advance()
         if token.kind == "NUMBER":
-            left = Expr("number", value=int(token.value), line=token.line)
+            left = Expr("number", value=int(token.value), line=token.line, column=token.column)
         elif token.kind == "IDENT":
             if self.accept("("):
                 args: list[Expr] = []
@@ -227,11 +230,11 @@ class Parser:
                         if not self.accept(","):
                             break
                 self.expect(")")
-                left = Expr("call", value=token.value, args=args, line=token.line)
+                left = Expr("call", value=token.value, args=args, line=token.line, column=token.column)
             else:
-                left = Expr("variable", value=token.value, line=token.line)
+                left = Expr("variable", value=token.value, line=token.line, column=token.column)
         elif token.value in ("-", "!"):
-            left = Expr("unary", value=token.value, left=self.parse_expression(6), line=token.line)
+            left = Expr("unary", value=token.value, left=self.parse_expression(6), line=token.line, column=token.column)
         elif token.value == "(":
             left = self.parse_expression()
             self.expect(")")
@@ -245,7 +248,7 @@ class Parser:
                 break
             self.advance()
             right = self.parse_expression(precedence + 1)
-            left = Expr("binary", value=op, left=left, right=right, line=left.line)
+            left = Expr("binary", value=op, left=left, right=right, line=left.line, column=left.column)
         return left
 
 
@@ -259,13 +262,13 @@ class Checker:
         self.functions: dict[str, Function] = {}
         for function in functions:
             if function.name in self.functions:
-                raise VoltError(f"{function.line}: duplicate function '{function.name}'")
+                raise VoltError(f"{function.line}:{function.column}: duplicate function '{function.name}'")
             self.functions[function.name] = function
         self.scopes: list[dict[str, Symbol]] = []
         self.current_function = ""
 
-    def fail(self, line: int, message: str) -> None:
-        raise VoltError(f"{line}: {message}")
+    def fail(self, line: int, column: int, message: str) -> None:
+        raise VoltError(f"{line}:{column}: {message}")
 
     def check(self) -> None:
         if len(self.functions) == 0:
@@ -273,10 +276,10 @@ class Checker:
         for function in self.functions.values():
             self.current_function = function.name
             if function.name == "print":
-                self.fail(function.line, "'print' is reserved")
+                self.fail(function.line, function.column, "'print' is reserved")
             names = [name for name, _ in function.params]
             if len(names) != len(set(names)):
-                self.fail(function.line, f"duplicate parameter in function '{function.name}'")
+                self.fail(function.line, function.column, f"duplicate parameter in function '{function.name}'")
             self.scopes = [{}]
             for name, _ in function.params:
                 self.scopes[0][name] = Symbol(mutable=False)
@@ -285,7 +288,7 @@ class Checker:
         if main is None:
             raise VoltError("program must define fn main() -> i64")
         if main.params:
-            self.fail(main.line, "main must not take parameters")
+            self.fail(main.line, main.column, "main must not take parameters")
 
     def find_symbol(self, name: str) -> Symbol | None:
         for scope in reversed(self.scopes):
@@ -296,17 +299,17 @@ class Checker:
     def check_expr(self, expr: Expr) -> None:
         if expr.kind == "number":
             if expr.value > 9223372036854775807:
-                self.fail(expr.line, "integer literal is larger than the maximum i64 value")
+                self.fail(expr.line, expr.column, "integer literal is larger than the maximum i64 value")
         elif expr.kind == "variable":
             if self.find_symbol(str(expr.value)) is None:
-                self.fail(expr.line, f"unknown variable '{expr.value}'")
+                self.fail(expr.line, expr.column, f"unknown variable '{expr.value}'")
         elif expr.kind == "call":
             function = self.functions.get(str(expr.value))
             if function is None:
-                self.fail(expr.line, f"unknown function '{expr.value}'")
+                self.fail(expr.line, expr.column, f"unknown function '{expr.value}'")
             assert expr.args is not None
             if len(expr.args) != len(function.params):
-                self.fail(expr.line, f"function '{expr.value}' expects {len(function.params)} argument(s), got {len(expr.args)}")
+                self.fail(expr.line, expr.column, f"function '{expr.value}' expects {len(function.params)} argument(s), got {len(expr.args)}")
             for arg in expr.args:
                 self.check_expr(arg)
         elif expr.kind == "unary":
@@ -317,7 +320,7 @@ class Checker:
             self.check_expr(expr.left)
             self.check_expr(expr.right)
         else:
-            self.fail(expr.line, f"internal error: unknown expression kind {expr.kind}")
+            self.fail(expr.line, expr.column, f"internal error: unknown expression kind {expr.kind}")
 
     def check_block(self, statements: list[Stmt], create_scope: bool = True) -> None:
         if create_scope:
@@ -327,15 +330,15 @@ class Checker:
                 assert stmt.name is not None and stmt.expr is not None
                 self.check_expr(stmt.expr)
                 if stmt.name in self.scopes[-1]:
-                    self.fail(stmt.line, f"variable '{stmt.name}' is already declared in this scope")
+                    self.fail(stmt.line, stmt.column, f"variable '{stmt.name}' is already declared in this scope")
                 self.scopes[-1][stmt.name] = Symbol(mutable=stmt.mutable)
             elif stmt.kind == "assign":
                 assert stmt.name is not None and stmt.expr is not None
                 symbol = self.find_symbol(stmt.name)
                 if symbol is None:
-                    self.fail(stmt.line, f"unknown variable '{stmt.name}'")
+                    self.fail(stmt.line, stmt.column, f"unknown variable '{stmt.name}'")
                 if not symbol.mutable:
-                    self.fail(stmt.line, f"cannot assign to immutable variable '{stmt.name}'; declare it with 'let mut'")
+                    self.fail(stmt.line, stmt.column, f"cannot assign to immutable variable '{stmt.name}'; declare it with 'let mut'")
                 self.check_expr(stmt.expr)
             elif stmt.kind in ("print", "return"):
                 assert stmt.expr is not None
@@ -501,6 +504,12 @@ class CGenerator:
         self.indent -= 1
         self.emit("}")
         self.emit()
+        self.emit("static int volt_exit_status(int64_t value) {")
+        self.indent += 1
+        self.emit("return (int)((uint64_t)value & UINT64_C(255));")
+        self.indent -= 1
+        self.emit("}")
+        self.emit()
         for function in functions:
             params = ", ".join(f"int64_t volt_arg_{i}" for i, _ in enumerate(function.params)) or "void"
             self.emit(f"static int64_t {self.c_function(function.name)}({params});")
@@ -519,7 +528,7 @@ class CGenerator:
             self.emit()
         self.emit("int main(void) {")
         self.indent += 1
-        self.emit("return (int)volt_fn_main();")
+        self.emit("return volt_exit_status(volt_fn_main());")
         self.indent -= 1
         self.emit("}")
         return "\n".join(self.lines) + "\n"

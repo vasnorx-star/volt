@@ -37,7 +37,12 @@ class VoltFrontEndTests(unittest.TestCase):
 
     def test_unknown_variable_is_rejected(self):
         source = "fn main() -> i64 { print(missing); return 0; }"
-        with self.assertRaisesRegex(volt.VoltError, "unknown variable"):
+        with self.assertRaisesRegex(volt.VoltError, r"1:26: unknown variable"):
+            volt.compile_source(source)
+
+    def test_diagnostics_include_source_column(self):
+        source = "fn main() -> i64 { let value: i64 = 1; value = 2; return 0; }"
+        with self.assertRaisesRegex(volt.VoltError, r"1:40: cannot assign to immutable"):
             volt.compile_source(source)
 
     def test_wrong_call_arity_is_rejected(self):
@@ -103,6 +108,36 @@ class VoltFrontEndTests(unittest.TestCase):
             ran = subprocess.run([str(executable)], text=True, capture_output=True)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, "1\n2\n3\n0\n1\n0\n1\n2\n3\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("gcc"), "C compiler unavailable")
+    def test_integer_rules_and_process_exit_status(self):
+        source = "fn main() -> i64 { print(9223372036854775807 + 1); return -1; }"
+        _, c_source = volt.compile_source(source)
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "program"
+            built = subprocess.run(
+                [shutil.which("cc") or shutil.which("gcc"), "-std=c11", "-O2", "-fwrapv", "-x", "c", "-", "-o", str(executable)],
+                input=c_source, text=True, capture_output=True,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+            ran = subprocess.run([str(executable)], text=True, capture_output=True)
+        self.assertEqual(ran.returncode, 255)
+        self.assertEqual(ran.stdout, "-9223372036854775808\n")
+
+    @unittest.skipUnless(shutil.which("cc") or shutil.which("gcc"), "C compiler unavailable")
+    def test_invalid_division_is_runtime_error(self):
+        source = "fn main() -> i64 { print(1 / 0); return 0; }"
+        _, c_source = volt.compile_source(source)
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "program"
+            built = subprocess.run(
+                [shutil.which("cc") or shutil.which("gcc"), "-std=c11", "-O2", "-fwrapv", "-x", "c", "-", "-o", str(executable)],
+                input=c_source, text=True, capture_output=True,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+            ran = subprocess.run([str(executable)], text=True, capture_output=True)
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("invalid integer division", ran.stderr)
 
 
 if __name__ == "__main__":
