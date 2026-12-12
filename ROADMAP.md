@@ -28,8 +28,10 @@ The IR is currently an inspectable, verified lowering stage. The C11 backend rem
 - [x] Implement and test dead-code elimination on VOLT IR
 - [x] Implement and test common-subexpression elimination on VOLT IR
 - [x] Add `volt opt <source>` for optimized IR inspection
-- [ ] Lower verified VOLT IR to LLVM IR when LLVM development tools are available
-- Add LLVM target triples, CPU feature selection, and debug information
+- [x] Lower verified VOLT IR to LLVM IR when LLVM development tools are available
+- [x] Add LLVM target triples and CPU feature selection
+- [x] Add LLVM debug metadata and function scopes
+- [ ] Preserve source line and column mapping in LLVM debug locations
 - Keep portable builds separate from CPU-specific builds
 - Evaluate inlining and loop optimization only with correctness tests and reproducible benchmarks
 

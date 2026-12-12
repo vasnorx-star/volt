@@ -71,8 +71,21 @@ Inspect the 0.3 optimization pipeline:
 ./volt opt examples/branches.volt
 ```
 
-The optimizer currently runs on VOLT IR for inspection and testing. Native
-builds still use the C backend until an LLVM toolchain is available.
+The optimizer currently runs on VOLT IR for inspection and testing. The
+existing C backend remains the default native build path while the LLVM path
+is validated.
+
+Emit LLVM IR or build through Clang when LLVM is installed:
+
+```bash
+./volt llvm examples/hello.volt -o hello.ll
+./volt build-llvm examples/hello.volt -o hello --debug
+./hello
+```
+
+LLVM target selection is explicit when needed, for example
+`--target=aarch64-linux-gnu` or `--cpu=skylake`. Cross-target linking still
+requires a compatible Clang sysroot and runtime.
 
 ## VOLT 0.1 language
 

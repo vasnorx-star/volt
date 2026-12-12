@@ -618,6 +618,52 @@ def command_opt(args: argparse.Namespace) -> int:
     return 0
 
 
+def llvm_source(source_path: Path, target: str = "x86_64-pc-linux-gnu", debug: bool = False) -> str:
+    functions, _ = compile_source(source_path.read_text(encoding="utf-8"))
+    from ir import lower
+    from llvm_backend import emit
+    from optimize import optimize
+    return emit(optimize(lower(functions)), target, debug, source_path.name)
+
+
+def command_llvm(args: argparse.Namespace) -> int:
+    source_path = Path(args.source)
+    if not source_path.is_file():
+        raise VoltError(f"source file not found: {source_path}")
+    ir_source = llvm_source(source_path, args.target, args.debug)
+    if args.output:
+        Path(args.output).write_text(ir_source, encoding="utf-8")
+    else:
+        print(ir_source, end="")
+    return 0
+
+
+def command_build_llvm(args: argparse.Namespace) -> int:
+    source_path = Path(args.source)
+    if not source_path.is_file():
+        raise VoltError(f"source file not found: {source_path}")
+    compiler = args.cc or os.environ.get("CC") or shutil.which("clang")
+    if not compiler:
+        raise VoltError("Clang is required for LLVM builds; install Clang or pass --cc")
+    output_path = Path(args.output or source_path.with_suffix(""))
+    command = shlex.split(compiler) + ["-x", "ir", "-O3", "-Wall", "-Wextra", "--target=" + args.target]
+    if args.debug:
+        command.append("-g")
+    if args.cpu:
+        cpu_flag = "-march=" if ("x86" in args.target or "amd64" in args.target) else "-mcpu="
+        command.append(cpu_flag + args.cpu)
+    if args.native:
+        command.append("-march=native")
+    command += ["-", "-o", str(output_path)]
+    result = subprocess.run(command, input=llvm_source(source_path, args.target, args.debug), text=True, capture_output=True)
+    if result.returncode != 0:
+        details = result.stderr.strip() or result.stdout.strip()
+        raise VoltError("LLVM compilation failed:\n" + details)
+    output_path.chmod(output_path.stat().st_mode | 0o111)
+    print(f"Built {output_path} with LLVM via {compiler}")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="volt", description="VOLT 0.1 compiler prototype")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -639,6 +685,21 @@ def make_parser() -> argparse.ArgumentParser:
     optimize_ir.add_argument("source", help="path to .volt source")
     optimize_ir.add_argument("-o", "--output", help="write optimized IR to a file")
     optimize_ir.set_defaults(handler=command_opt)
+    llvm = subparsers.add_parser("llvm", help="emit LLVM IR from verified VOLT IR")
+    llvm.add_argument("source", help="path to .volt source")
+    llvm.add_argument("-o", "--output", help="write LLVM IR to a file")
+    llvm.add_argument("--target", default="x86_64-pc-linux-gnu", help="LLVM target triple")
+    llvm.add_argument("--debug", action="store_true", help="include LLVM debug metadata")
+    llvm.set_defaults(handler=command_llvm)
+    build_llvm = subparsers.add_parser("build-llvm", help="compile a .volt source file through LLVM and Clang")
+    build_llvm.add_argument("source", help="path to .volt source")
+    build_llvm.add_argument("-o", "--output", help="output executable path")
+    build_llvm.add_argument("--cc", help="Clang command (defaults to clang)")
+    build_llvm.add_argument("--target", default="x86_64-pc-linux-gnu", help="LLVM target triple")
+    build_llvm.add_argument("--cpu", help="target CPU name passed to Clang")
+    build_llvm.add_argument("--debug", action="store_true", help="include debug information")
+    build_llvm.add_argument("--native", action="store_true", help="optimize for the current CPU")
+    build_llvm.set_defaults(handler=command_build_llvm)
     return parser
 
 

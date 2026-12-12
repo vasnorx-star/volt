@@ -19,9 +19,10 @@ function names. `volt ir file.volt` prints this representation. The 0.3
 `opt` command applies constant folding, dead-code elimination, and
 common-subexpression elimination, then verifies the result again.
 
-Native builds do not use VOLT IR or its optimizer yet. They continue through
-the existing C generator, preserving the working 0.1 behavior. No LLVM
-backend or LLVM development tools are installed in the inspected environment.
+The `llvm` command emits LLVM IR from verified VOLT IR, and `build-llvm` sends
+that IR through Clang. The established C backend remains the default native
+build path while the LLVM backend is validated. Target selection and debug
+metadata are still future work.
 
 ## Known limits to resolve before optimization claims
 

@@ -103,6 +103,25 @@ class Lowerer:
         if expr.kind == "binary":
             assert expr.left and expr.right
             lhs = self.expression(expr.left)
+            if expr.value in ("&&", "||"):
+                result_ptr = self.value("alloca", "ptr<i64>")
+                initial = "0" if expr.value == "&&" else "1"
+                initial_value = self.value("const", "i64", initial)
+                self.emit("store", result_ptr, initial_value)
+                rhs_block = self.block("logic.rhs")
+                done_block = self.block("logic.end")
+                if expr.value == "&&":
+                    self.current.terminator = ("condbr", [lhs, rhs_block.name, done_block.name])
+                else:
+                    self.current.terminator = ("condbr", [lhs, done_block.name, rhs_block.name])
+                self.current = rhs_block
+                rhs = self.expression(expr.right)
+                zero = self.value("const", "i64", "0")
+                normalized = self.value("binary.!=", "i64", rhs, zero)
+                self.emit("store", result_ptr, normalized)
+                self.jump(done_block)
+                self.current = done_block
+                return self.value("load", "i64", result_ptr)
             rhs = self.expression(expr.right)
             return self.value("binary." + str(expr.value), "i64", lhs, rhs)
         raise VoltError(f"internal IR error: expression {expr.kind}")

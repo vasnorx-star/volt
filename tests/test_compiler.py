@@ -22,6 +22,11 @@ optimize = importlib.util.module_from_spec(OPT_SPEC)
 assert OPT_SPEC.loader is not None
 sys.modules[OPT_SPEC.name] = optimize
 OPT_SPEC.loader.exec_module(optimize)
+LLVM_SPEC = importlib.util.spec_from_file_location("llvm_backend", ROOT / "compiler" / "llvm_backend.py")
+llvm_backend = importlib.util.module_from_spec(LLVM_SPEC)
+assert LLVM_SPEC.loader is not None
+sys.modules[LLVM_SPEC.name] = llvm_backend
+LLVM_SPEC.loader.exec_module(llvm_backend)
 
 
 class VoltFrontEndTests(unittest.TestCase):
@@ -112,6 +117,41 @@ class VoltFrontEndTests(unittest.TestCase):
         rendered = module.format()
         self.assertIn("call @mark", rendered)
         ir.verify(module)
+
+    @unittest.skipUnless(shutil.which("clang") and shutil.which("llvm-as"), "LLVM toolchain unavailable")
+    def test_llvm_backend_emits_assembleable_ir(self):
+        source = "fn twice(x: i64) -> i64 { return x * 2; } fn main() -> i64 { print(twice(21)); return 0; }"
+        functions, _ = volt.compile_source(source)
+        llvm_source = llvm_backend.emit(ir.lower(functions))
+        with tempfile.TemporaryDirectory() as directory:
+            ir_path = Path(directory) / "program.ll"
+            bitcode = Path(directory) / "program.bc"
+            ir_path.write_text(llvm_source, encoding="utf-8")
+            assembled = subprocess.run([shutil.which("llvm-as"), str(ir_path), "-o", str(bitcode)], capture_output=True, text=True)
+        self.assertEqual(assembled.returncode, 0, assembled.stderr)
+
+    @unittest.skipUnless(shutil.which("clang"), "Clang unavailable")
+    def test_llvm_backend_preserves_short_circuit(self):
+        source = """
+        fn mark(x: i64) -> i64 { print(x); return x; }
+        fn main() -> i64 {
+            print(0 && mark(9));
+            print(1 || mark(8));
+            return 0;
+        }
+        """
+        functions, _ = volt.compile_source(source)
+        llvm_source = llvm_backend.emit(optimize.optimize(ir.lower(functions)))
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "program"
+            built = subprocess.run(
+                [shutil.which("clang"), "-x", "ir", "-O2", "-", "-o", str(executable)],
+                input=llvm_source, text=True, capture_output=True,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+            ran = subprocess.run([str(executable)], text=True, capture_output=True)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, "0\n1\n")
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("gcc"), "C compiler unavailable")
     def test_runtime_expression_order_short_circuit_and_loop_condition(self):
