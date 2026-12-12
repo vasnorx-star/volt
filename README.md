@@ -111,10 +111,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the implemented pipeline, IR status, 
 
 ## Next milestones
 
-1. Add tests and improve diagnostics.
-2. Define a typed, platform-independent VOLT intermediate representation.
-3. Add arrays, structs, and explicit memory regions.
-4. Replace C emission with LLVM IR generation.
+1. Add constant folding, dead-code elimination, and common-subexpression elimination.
+2. Replace C emission with LLVM IR generation.
+3. Add LLVM target selection and debug information.
+4. Add arrays, structs, and explicit memory regions.
 5. Add SIMD and profile-guided optimization behind reproducible benchmarks.
 6. Build a standard library, package manager, debugger, and profiler.
 

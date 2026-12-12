@@ -28,8 +28,8 @@ development tools are installed in the inspected environment.
 - The C generator now materializes expressions in VOLT's specified left-to-right
   order and preserves short-circuit evaluation. Runtime coverage checks calls,
   logical operators, and repeated loop-condition evaluation.
-- Source locations retain line numbers in the AST, but most diagnostics omit
-  columns and source excerpts.
+- Source locations retain line and column positions in tokens and AST nodes;
+  diagnostics report both, but source excerpts are not yet rendered.
 - There is no module system, ownership model, concurrency runtime, or direct
   native backend. These are future work, not current capabilities.
 

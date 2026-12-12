@@ -40,6 +40,8 @@ TOKEN_RE = re.compile(
 )
 
 KEYWORDS = {"fn", "let", "mut", "i64", "print", "return", "if", "else", "while"}
+I64_MAX = 9223372036854775807
+I64_MIN_MAGNITUDE = 9223372036854775808
 
 
 def lex(source: str) -> list[Token]:
@@ -298,7 +300,7 @@ class Checker:
 
     def check_expr(self, expr: Expr) -> None:
         if expr.kind == "number":
-            if expr.value > 9223372036854775807:
+            if expr.value > I64_MAX:
                 self.fail(expr.line, expr.column, "integer literal is larger than the maximum i64 value")
         elif expr.kind == "variable":
             if self.find_symbol(str(expr.value)) is None:
@@ -314,7 +316,10 @@ class Checker:
                 self.check_expr(arg)
         elif expr.kind == "unary":
             assert expr.left is not None
-            self.check_expr(expr.left)
+            # The one i64 value whose magnitude is outside the positive range
+            # is valid only as the operand of unary minus.
+            if not (expr.value == "-" and expr.left.kind == "number" and expr.left.value == I64_MIN_MAGNITUDE):
+                self.check_expr(expr.left)
         elif expr.kind == "binary":
             assert expr.left is not None and expr.right is not None
             self.check_expr(expr.left)
@@ -388,6 +393,8 @@ class CGenerator:
             return self.materialize(f"{self.c_function(str(expr.value))}({args})")
         if expr.kind == "unary":
             assert expr.left is not None
+            if expr.value == "-" and expr.left.kind == "number" and expr.left.value == I64_MIN_MAGNITUDE:
+                return "INT64_MIN"
             operand = self.expression(expr.left)
             return self.materialize(f"({expr.value}{operand})")
         if expr.kind == "binary":

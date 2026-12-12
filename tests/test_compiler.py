@@ -30,6 +30,14 @@ class VoltFrontEndTests(unittest.TestCase):
         self.assertIn("volt_fn_twice", c_source)
         self.assertIn("printf", c_source)
 
+    def test_minimum_i64_literal_is_allowed_only_with_unary_minus(self):
+        source = "fn main() -> i64 { return -9223372036854775808; }"
+        _, c_source = volt.compile_source(source)
+        self.assertIn("INT64_MIN", c_source)
+
+        with self.assertRaisesRegex(volt.VoltError, "larger than the maximum i64"):
+            volt.compile_source("fn main() -> i64 { return 9223372036854775808; }")
+
     def test_assignment_to_immutable_is_rejected(self):
         source = "fn main() -> i64 { let x: i64 = 1; x = 2; return 0; }"
         with self.assertRaisesRegex(volt.VoltError, "immutable"):

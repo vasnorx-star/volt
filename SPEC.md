@@ -39,7 +39,7 @@ The `else` branch is optional. There are no `break` or `continue` statements in 
 
 ## 7. Expressions
 
-Integer literals, variable references, function calls, parentheses, unary `-` and `!`, arithmetic, comparisons, and logical operators are supported. Precedence from low to high is `||`, `&&`, comparisons, `+ -`, `* / %`, unary operators. Binary operators associate left-to-right.
+Integer literals, variable references, function calls, parentheses, unary `-` and `!`, arithmetic, comparisons, and logical operators are supported. The minimum `i64` value is written as the unary expression `-9223372036854775808`; the positive magnitude by itself is invalid. Precedence from low to high is `||`, `&&`, comparisons, `+ -`, `* / %`, unary operators. Binary operators associate left-to-right.
 
 Operands and function arguments evaluate from left to right. `&&` and `||` short-circuit: the right operand is evaluated only when needed. A `while` condition is reevaluated before every iteration, including the first.
 
