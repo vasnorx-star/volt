@@ -2,6 +2,8 @@
 
 VOLT is an experimental, performance-first programming language. This first milestone is deliberately small: it defines a real language subset, checks programs, generates C11, and invokes an optimizing native C compiler to produce executables.
 
+VOLT is also an experiment in what AI-assisted development can create: the project explores how far an AI-guided workflow can take a small programming-language and compiler project while keeping its limitations visible.
+
 **Honest status:** VOLT 0.1 is not yet a new machine-code backend and has not been shown to outperform C, C++, or Rust. The front end is written in Python and currently uses the system C compiler as its code-generation backend. This is a practical bootstrap route: it lets us test VOLT syntax and semantics while relying on a mature optimizer. A later milestone can replace the C backend with LLVM IR or a dedicated backend.
 
 **Keywords:** experimental programming language, compiler, language design, systems programming, native code generation, C11, Python, typed IR.
