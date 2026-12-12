@@ -21,6 +21,11 @@ def llvm_type(typ: str | None) -> str:
     raise VoltError(f"LLVM emission: unsupported VOLT type {typ}")
 
 
+def metadata_string(value: str) -> str:
+    """Escape a Python string for LLVM metadata string syntax."""
+    return value.replace("\\", "\\5C").replace('"', "\\22").replace("\n", "\\0A")
+
+
 class Emitter:
     def __init__(self, module: Module, target_triple: str = "x86_64-pc-linux-gnu", debug: bool = False, source_name: str = "source.volt"):
         verify(module)
@@ -30,7 +35,8 @@ class Emitter:
         self.target_triple = target_triple
         self.debug = debug
         self.source_name = source_name
-        self.debug_subprograms: list[tuple[int, str]] = []
+        self.debug_subprograms: list[tuple[int, str, int]] = []
+        self.debug_locations: dict[tuple[int, int], int] = {}
 
     def emit(self, line: str = "") -> None:
         self.lines.append(line)
@@ -39,6 +45,8 @@ class Emitter:
         return llvm_name(value) if value.startswith("%") else value
 
     def instruction(self, inst: Instruction, debug_id: int | None = None) -> None:
+        if debug_id is not None:
+            debug_id = self.location(debug_id, inst.line)
         suffix = f", !dbg !{debug_id}" if debug_id is not None else ""
         result = f"{llvm_name(inst.result)} = " if inst.result else ""
         op = inst.op
@@ -90,7 +98,9 @@ class Emitter:
         else:
             raise VoltError(f"LLVM emission: unsupported instruction {op}")
 
-    def terminator(self, terminator: tuple[str, list[str]], debug_id: int | None = None) -> None:
+    def terminator(self, terminator: tuple[str, list[str]], debug_id: int | None = None, line: int = 1) -> None:
+        if debug_id is not None:
+            debug_id = self.location(debug_id, line)
         suffix = f", !dbg !{debug_id}" if debug_id is not None else ""
         op, args = terminator
         if op == "br":
@@ -109,24 +119,24 @@ class Emitter:
     def function(self, function) -> None:
         params = ", ".join(f"i64 {llvm_name('%arg.' + name)}" for name, _ in function.params)
         debug_id = 10 + len(self.debug_subprograms) if self.debug else None
-        location_id = 100 + len(self.debug_subprograms) if self.debug else None
         if self.debug:
-            self.debug_subprograms.append((debug_id, function.name))
+            self.debug_subprograms.append((debug_id, function.name, function.line))
         suffix = f" !dbg !{debug_id}" if debug_id is not None else ""
         self.emit(f"define internal i64 @volt_fn_{function.name}({params}){suffix} {{")
         for block in function.blocks:
             self.emit(f"{block.name}:")
             for inst in block.instructions:
-                self.instruction(inst, location_id)
+                self.instruction(inst, debug_id)
             assert block.terminator is not None
-            self.terminator(block.terminator, location_id)
+            line = block.instructions[-1].line if block.instructions else function.line
+            self.terminator(block.terminator, debug_id, line)
         self.emit("}")
         self.emit()
 
     def render(self) -> str:
         self.emit("; ModuleID = 'volt'")
         self.emit(f"target triple = \"{self.target_triple}\"")
-        self.emit("@volt_fmt = private unnamed_addr constant [5 x i8] c\"%ld\\0A\\00\"")
+        self.emit("@volt_fmt = private unnamed_addr constant [6 x i8] c\"%lld\\0A\\00\"")
         self.emit("declare i32 @printf(ptr, ...)")
         self.emit("declare void @exit(i32)")
         self.emit()
@@ -173,14 +183,23 @@ class Emitter:
             self.emit(f'!llvm.dbg.cu = !{{!0}}')
             self.emit('!llvm.module.flags = !{!2, !3}')
             self.emit(f'!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "VOLT 0.3", isOptimized: false, emissionKind: FullDebug)')
-            self.emit(f'!1 = !DIFile(filename: "{self.source_name}", directory: ".")')
+            self.emit(f'!1 = !DIFile(filename: "{metadata_string(self.source_name)}", directory: ".")')
             self.emit('!2 = !{i32 2, !"Debug Info Version", i32 3}')
             self.emit('!3 = !{i32 1, !"wchar_size", i32 4}')
-            for debug_id, function_name in self.debug_subprograms:
-                location_id = 100 + (debug_id - 10)
-                self.emit(f'!{debug_id} = distinct !DISubprogram(name: "{function_name}", linkageName: "volt_fn_{function_name}", scope: !1, file: !1, line: 1, scopeLine: 1, unit: !0, spFlags: DISPFlagDefinition)')
-                self.emit(f'!{location_id} = !DILocation(line: 1, column: 1, scope: !{debug_id})')
+            self.emit('!4 = !DISubroutineType(types: !5)')
+            self.emit('!5 = !{!6}')
+            self.emit('!6 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)')
+            for debug_id, function_name, function_line in self.debug_subprograms:
+                self.emit(f'!{debug_id} = distinct !DISubprogram(name: "{function_name}", linkageName: "volt_fn_{function_name}", scope: !1, file: !1, line: {function_line}, scopeLine: {function_line}, type: !4, unit: !0, spFlags: DISPFlagDefinition)')
+            for (scope_id, line), location_id in sorted(self.debug_locations.items(), key=lambda item: item[1]):
+                self.emit(f'!{location_id} = !DILocation(line: {line}, column: 1, scope: !{scope_id})')
         return "\n".join(self.lines) + "\n"
+
+    def location(self, scope_id: int, line: int) -> int:
+        key = (scope_id, line)
+        if key not in self.debug_locations:
+            self.debug_locations[key] = 100 + len(self.debug_locations)
+        return self.debug_locations[key]
 
 
 def emit(module: Module, target_triple: str = "x86_64-pc-linux-gnu", debug: bool = False, source_name: str = "source.volt") -> str:

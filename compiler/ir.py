@@ -16,6 +16,7 @@ class Instruction:
     op: str
     type: str | None
     args: list[str] = field(default_factory=list)
+    line: int = 1
 
 
 @dataclass
@@ -30,6 +31,7 @@ class IRFunction:
     name: str
     params: list[tuple[str, str]]
     blocks: list[Block]
+    line: int = 1
 
 
 @dataclass
@@ -62,14 +64,14 @@ class Lowerer:
         self.block_id = 0
         self.scopes: list[dict[str, str]] = [{}]
 
-    def value(self, op: str, typ: str, *args: str) -> str:
+    def value(self, op: str, typ: str, *args: str, line: int = 1) -> str:
         self.temp += 1
         name = f"%{self.temp}"
-        self.current.instructions.append(Instruction(name, op, typ, list(args)))
+        self.current.instructions.append(Instruction(name, op, typ, list(args), line))
         return name
 
-    def emit(self, op: str, *args: str) -> None:
-        self.current.instructions.append(Instruction(None, op, None, list(args)))
+    def emit(self, op: str, *args: str, line: int = 1) -> None:
+        self.current.instructions.append(Instruction(None, op, None, list(args), line))
 
     def block(self, prefix: str) -> Block:
         self.block_id += 1
@@ -89,25 +91,25 @@ class Lowerer:
 
     def expression(self, expr: Expr) -> str:
         if expr.kind == "number":
-            return self.value("const", "i64", str(expr.value))
+            return self.value("const", "i64", str(expr.value), line=expr.line)
         if expr.kind == "variable":
             location = self.lookup(str(expr.value))
-            return location if location.startswith("%arg.") else self.value("load", "i64", location)
+            return location if location.startswith("%arg.") else self.value("load", "i64", location, line=expr.line)
         if expr.kind == "call":
             assert expr.args is not None
             args = [self.expression(arg) for arg in expr.args]
-            return self.value("call", "i64", "@" + str(expr.value), *args)
+            return self.value("call", "i64", "@" + str(expr.value), *args, line=expr.line)
         if expr.kind == "unary":
             assert expr.left
-            return self.value("unary." + str(expr.value), "i64", self.expression(expr.left))
+            return self.value("unary." + str(expr.value), "i64", self.expression(expr.left), line=expr.line)
         if expr.kind == "binary":
             assert expr.left and expr.right
             lhs = self.expression(expr.left)
             if expr.value in ("&&", "||"):
-                result_ptr = self.value("alloca", "ptr<i64>")
+                result_ptr = self.value("alloca", "ptr<i64>", line=expr.line)
                 initial = "0" if expr.value == "&&" else "1"
-                initial_value = self.value("const", "i64", initial)
-                self.emit("store", result_ptr, initial_value)
+                initial_value = self.value("const", "i64", initial, line=expr.line)
+                self.emit("store", result_ptr, initial_value, line=expr.line)
                 rhs_block = self.block("logic.rhs")
                 done_block = self.block("logic.end")
                 if expr.value == "&&":
@@ -116,14 +118,14 @@ class Lowerer:
                     self.current.terminator = ("condbr", [lhs, done_block.name, rhs_block.name])
                 self.current = rhs_block
                 rhs = self.expression(expr.right)
-                zero = self.value("const", "i64", "0")
-                normalized = self.value("binary.!=", "i64", rhs, zero)
-                self.emit("store", result_ptr, normalized)
+                zero = self.value("const", "i64", "0", line=expr.line)
+                normalized = self.value("binary.!=", "i64", rhs, zero, line=expr.line)
+                self.emit("store", result_ptr, normalized, line=expr.line)
                 self.jump(done_block)
                 self.current = done_block
-                return self.value("load", "i64", result_ptr)
+                return self.value("load", "i64", result_ptr, line=expr.line)
             rhs = self.expression(expr.right)
-            return self.value("binary." + str(expr.value), "i64", lhs, rhs)
+            return self.value("binary." + str(expr.value), "i64", lhs, rhs, line=expr.line)
         raise VoltError(f"internal IR error: expression {expr.kind}")
 
     def statements(self, statements: list[Stmt], scoped: bool = True) -> None:
@@ -135,16 +137,16 @@ class Lowerer:
                 break
             if stmt.kind == "let":
                 assert stmt.name is not None and stmt.expr is not None
-                ptr = self.value("alloca", "ptr<i64>")
+                ptr = self.value("alloca", "ptr<i64>", line=stmt.line)
                 initial = self.expression(stmt.expr)
-                self.emit("store", ptr, initial)
+                self.emit("store", ptr, initial, line=stmt.line)
                 self.scopes[-1][stmt.name] = ptr
             elif stmt.kind == "assign":
                 assert stmt.name is not None and stmt.expr is not None
-                self.emit("store", self.lookup(stmt.name), self.expression(stmt.expr))
+                self.emit("store", self.lookup(stmt.name), self.expression(stmt.expr), line=stmt.line)
             elif stmt.kind == "print":
                 assert stmt.expr
-                self.emit("print", self.expression(stmt.expr))
+                self.emit("print", self.expression(stmt.expr), line=stmt.line)
             elif stmt.kind == "return":
                 assert stmt.expr
                 self.current.terminator = ("ret", [self.expression(stmt.expr)])
@@ -179,9 +181,9 @@ class Lowerer:
         self.scopes = [{name: f"%arg.{name}" for name, _ in self.function.params}]
         self.statements(self.function.body, scoped=False)
         if self.current.terminator is None:
-            zero = self.value("const", "i64", "0")
+            zero = self.value("const", "i64", "0", line=self.function.line)
             self.current.terminator = ("ret", [zero])
-        return IRFunction(self.function.name, self.function.params, self.blocks)
+        return IRFunction(self.function.name, self.function.params, self.blocks, self.function.line)
 
 
 def lower(functions: list[Function]) -> Module:

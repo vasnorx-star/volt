@@ -646,7 +646,8 @@ def command_build_llvm(args: argparse.Namespace) -> int:
     if not compiler:
         raise VoltError("Clang is required for LLVM builds; install Clang or pass --cc")
     output_path = Path(args.output or source_path.with_suffix(""))
-    command = shlex.split(compiler) + ["-x", "ir", "-O3", "-Wall", "-Wextra", "--target=" + args.target]
+    optimization = "-O0" if args.debug else "-O3"
+    command = shlex.split(compiler) + ["-x", "ir", optimization, "-Wall", "-Wextra", "--target=" + args.target]
     if args.debug:
         command.append("-g")
     if args.cpu:

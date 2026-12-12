@@ -123,12 +123,20 @@ class VoltFrontEndTests(unittest.TestCase):
         source = "fn twice(x: i64) -> i64 { return x * 2; } fn main() -> i64 { print(twice(21)); return 0; }"
         functions, _ = volt.compile_source(source)
         llvm_source = llvm_backend.emit(ir.lower(functions))
+        debug_source = llvm_backend.emit(ir.lower(functions), debug=True, source_name='sample "program".volt')
         with tempfile.TemporaryDirectory() as directory:
             ir_path = Path(directory) / "program.ll"
             bitcode = Path(directory) / "program.bc"
             ir_path.write_text(llvm_source, encoding="utf-8")
             assembled = subprocess.run([shutil.which("llvm-as"), str(ir_path), "-o", str(bitcode)], capture_output=True, text=True)
+            debug_path = Path(directory) / "debug.ll"
+            debug_bitcode = Path(directory) / "debug.bc"
+            debug_path.write_text(debug_source, encoding="utf-8")
+            debug_assembled = subprocess.run([shutil.which("llvm-as"), str(debug_path), "-o", str(debug_bitcode)], capture_output=True, text=True)
         self.assertEqual(assembled.returncode, 0, assembled.stderr)
+        self.assertEqual(debug_assembled.returncode, 0, debug_assembled.stderr)
+        self.assertIn('filename: "sample \\22program\\22.volt"', debug_source)
+        self.assertIn("!DILocation", debug_source)
 
     @unittest.skipUnless(shutil.which("clang"), "Clang unavailable")
     def test_llvm_backend_preserves_short_circuit(self):
