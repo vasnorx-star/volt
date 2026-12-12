@@ -1,4 +1,4 @@
-"""Typed, control-flow-aware VOLT IR for the 0.2 bootstrap.
+"""Typed, control-flow-aware VOLT IR for the 0.3 bootstrap.
 
 This IR is intentionally a verified inspection/lowering stage; native builds
 still use the established C backend until a native backend is available.
@@ -37,7 +37,7 @@ class Module:
     functions: list[IRFunction]
 
     def format(self) -> str:
-        lines = ["module volt-ir v0.2"]
+        lines = ["module volt-ir v0.3"]
         for fn in self.functions:
             params = ", ".join(f"%{n}: {t}" for n, t in fn.params)
             lines.append(f"fn @{fn.name}({params}) -> i64 {{")
@@ -193,4 +193,3 @@ def verify(module: Module) -> None:
                     raise VoltError(f"IR verification failed: unknown callee {inst.args[0]}")
                 if inst.op == "store" and len(inst.args) != 2:
                     raise VoltError("IR verification failed: malformed store")
-

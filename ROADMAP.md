@@ -22,10 +22,13 @@ This roadmap deliberately prioritizes a correct compiler foundation over flashy 
 
 The IR is currently an inspectable, verified lowering stage. The C11 backend remains the only native code generator. Optimizations and direct machine-code generation must wait until the IR semantics and verifier have stronger coverage.
 
-## 0.3 — optimization and native backend
+## 0.3 — optimization and native backend (in progress)
 
-- Lower verified VOLT IR to LLVM IR when LLVM development tools are available
-- Implement and test constant folding, dead-code elimination, and common-subexpression elimination on VOLT IR
+- [x] Implement and test constant folding on VOLT IR
+- [x] Implement and test dead-code elimination on VOLT IR
+- [x] Implement and test common-subexpression elimination on VOLT IR
+- [x] Add `volt opt <source>` for optimized IR inspection
+- [ ] Lower verified VOLT IR to LLVM IR when LLVM development tools are available
 - Add LLVM target triples, CPU feature selection, and debug information
 - Keep portable builds separate from CPU-specific builds
 - Evaluate inlining and loop optimization only with correctness tests and reproducible benchmarks

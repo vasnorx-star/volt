@@ -17,6 +17,11 @@ ir = importlib.util.module_from_spec(IR_SPEC)
 assert IR_SPEC.loader is not None
 sys.modules[IR_SPEC.name] = ir
 IR_SPEC.loader.exec_module(ir)
+OPT_SPEC = importlib.util.spec_from_file_location("optimize", ROOT / "compiler" / "optimize.py")
+optimize = importlib.util.module_from_spec(OPT_SPEC)
+assert OPT_SPEC.loader is not None
+sys.modules[OPT_SPEC.name] = optimize
+OPT_SPEC.loader.exec_module(optimize)
 
 
 class VoltFrontEndTests(unittest.TestCase):
@@ -90,6 +95,23 @@ class VoltFrontEndTests(unittest.TestCase):
         fn = ir.IRFunction("main", [], [ir.Block("entry", terminator=("br", ["missing"]))])
         with self.assertRaisesRegex(volt.VoltError, "unknown branch target"):
             ir.verify(ir.Module([fn]))
+
+    def test_optimizations_fold_constants_and_remove_dead_values(self):
+        source = "fn main() -> i64 { print((2 + 3) * 4); return 0; }"
+        functions, _ = volt.compile_source(source)
+        module = optimize.optimize(ir.lower(functions))
+        rendered = module.format()
+        self.assertIn("const 20", rendered)
+        self.assertNotIn("binary.+", rendered)
+        self.assertNotIn("binary.*", rendered)
+
+    def test_optimizations_preserve_calls_and_verify_cfg(self):
+        source = "fn mark(x: i64) -> i64 { print(x); return x; } fn main() -> i64 { return mark(7); }"
+        functions, _ = volt.compile_source(source)
+        module = optimize.optimize(ir.lower(functions))
+        rendered = module.format()
+        self.assertIn("call @mark", rendered)
+        ir.verify(module)
 
     @unittest.skipUnless(shutil.which("cc") or shutil.which("gcc"), "C compiler unavailable")
     def test_runtime_expression_order_short_circuit_and_loop_condition(self):

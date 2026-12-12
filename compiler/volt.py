@@ -603,6 +603,21 @@ def command_ir(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_opt(args: argparse.Namespace) -> int:
+    source_path = Path(args.source)
+    if not source_path.is_file():
+        raise VoltError(f"source file not found: {source_path}")
+    functions, _ = compile_source(source_path.read_text(encoding="utf-8"))
+    from ir import lower
+    from optimize import optimize
+    ir_module = optimize(lower(functions))
+    if args.output:
+        Path(args.output).write_text(ir_module.format(), encoding="utf-8")
+    else:
+        print(ir_module.format(), end="")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="volt", description="VOLT 0.1 compiler prototype")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -620,6 +635,10 @@ def make_parser() -> argparse.ArgumentParser:
     ir.add_argument("source", help="path to .volt source")
     ir.add_argument("-o", "--output", help="write IR to a file")
     ir.set_defaults(handler=command_ir)
+    optimize_ir = subparsers.add_parser("opt", help="optimize verified VOLT IR and print it")
+    optimize_ir.add_argument("source", help="path to .volt source")
+    optimize_ir.add_argument("-o", "--output", help="write optimized IR to a file")
+    optimize_ir.set_defaults(handler=command_opt)
     return parser
 
 

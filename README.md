@@ -65,6 +65,15 @@ Inspect the verified VOLT IR lowering (native builds still use the C backend):
 ./volt ir examples/branches.volt
 ```
 
+Inspect the 0.3 optimization pipeline:
+
+```bash
+./volt opt examples/branches.volt
+```
+
+The optimizer currently runs on VOLT IR for inspection and testing. Native
+builds still use the C backend until an LLVM toolchain is available.
+
 ## VOLT 0.1 language
 
 A program consists of functions. Every function currently returns `i64`.

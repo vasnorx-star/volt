@@ -15,11 +15,13 @@ end. `compiler/ir.py` maps AST expressions and statements to typed instruction
 records in named basic blocks. Variables use explicit `alloca`, `load`, and
 `store` operations; `if` and `while` become branches. The verifier currently
 checks basic block structure, terminators, branch destinations, and referenced
-function names. `volt ir file.volt` prints this representation.
+function names. `volt ir file.volt` prints this representation. The 0.3
+`opt` command applies constant folding, dead-code elimination, and
+common-subexpression elimination, then verifies the result again.
 
-Native builds do not use VOLT IR yet. They continue through the existing C
-generator, preserving the working 0.1 behavior. No LLVM backend or LLVM
-development tools are installed in the inspected environment.
+Native builds do not use VOLT IR or its optimizer yet. They continue through
+the existing C generator, preserving the working 0.1 behavior. No LLVM
+backend or LLVM development tools are installed in the inspected environment.
 
 ## Known limits to resolve before optimization claims
 
